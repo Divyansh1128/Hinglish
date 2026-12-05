@@ -11,15 +11,14 @@
 \usepackage{inconsolata}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{tabularx}
 \usepackage{xcolor}
 \usepackage{tfrupee}
 
-% Visible markers for items that need a human decision before submission.
-\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO:} #1\textbf{]}}}
 \newcommand{\rs}{\rupee}
 \newcommand{\form}[1]{\textbf{#1}}
 
-\title{Romanized Hindi Is Harder Than Hinglish:\\ A Scoring-Aware Audit of Small LLMs}
+\title{A Scoring-Aware Audit of Small LLMs\\ on Romanized Hindi and Hinglish Math}
 
 \author{Anonymous}
 
@@ -27,65 +26,83 @@
 \maketitle
 
 \begin{abstract}
-Prior work reports lower LLM accuracy on Romanized Hindi than on Romanized Hinglish versions of the same translated GSM8K questions, and shows that translation errors and answer extraction can skew multilingual math gaps. Building on this evidence, we audit small open LLMs on newly drafted, human-reviewed math triplets in English (E), Romanized Hindi (R) and Roman-script Hinglish (C), with code-computed gold and a frozen, scoring-aware protocol. On permanently excluded fixtures, a plausible answer-format instruction made 10/36 Qwen3-4B outputs fail strict scoring and pushed 8/12 R explanations into Devanagari; after one disclosed prompt revision both were zero, and format compliance across seven models was strongly model-specific. In two separately reviewed, pre-registered cohorts, never pooled, R is the lowest-scoring form for all three backbones. On the primary 70-family cohort, Qwen3-4B scores 94.3/85.7/94.3\% on E/R/C, Qwen3-8B 98.6/91.4/98.6\% and Llama-3.2-3B 94.3/57.1/70.0\%; a 24-family cohort shows the same direction, with Qwen near ceiling. Both Qwen models have equal observed aggregate accuracy on E and C. R errors are not concentrated in items with Hindi operation words. In a pre-registered fine-tuning follow-up on 100 held-out families (Qwen3-4B QLoRA, three seeds), training on Hinglish rather than Romanized Hindi lowered Hinglish accuracy by 4.3 points [$-$8.0, $-$0.7], and every fine-tuned variant fell far below the unchanged model.
+Many Indian users type Hindi in Latin script, either as Romanized Hindi or mixed with English (Hinglish). Prior work found that LLMs solve fewer math problems in Romanized Hindi than in Romanized Hinglish, using machine-translated GSM8K questions. We test whether this holds on newly written, human-reviewed problems. Each problem appears in three \emph{language forms}: English (E), Romanized Hindi (R) and Hinglish (C), with the answer computed in code. Before any real evaluation, a reasonable answer-format instruction made 10 of 36 Qwen3-4B outputs on held-out practice problems fail the scorer; after we reworded it (and fixed one practice item and one unit alias), none failed. We then froze the instruction and admitted only models that followed the format. On a main set of 70 problems, all three admitted models score lowest on R: Qwen3-4B gets 94.3/85.7/94.3\% on E/R/C, Qwen3-8B 98.6/91.4/98.6\% and Llama-3.2-3B 94.3/57.1/70.0\%. A separate 24-problem set shows the same direction. A human-checked audit finds that 6 of Qwen3-4B's 18 failures are formatting, not mathematics, and that its real errors concentrate in R. Finally, on 100 held-out problems, Qwen3-4B scored 4.3 points lower on Hinglish after English-plus-Hinglish training than after English-plus-Romanized-Hindi training ([$-$8.0, $-$0.7]), and every fine-tuned model fell well below the unchanged one.
 \end{abstract}
 
 \section{Introduction}
 
-A model that answers ``How many marbles does Aman have?'' may fail on \emph{Aman ke paas kitne kanche hain?} although the mathematics is identical. We hold the mathematics fixed and vary only the form.
+A model that answers ``How many mangoes did the two boys pick together?'' may fail on \emph{Dono ladkon ne milkar kitne aam tode?}, although the mathematics is the same. In this paper we keep the mathematics fixed and change only the \emph{language form} of the question: English (\form{E}), Hindi written in Latin script (\form{R}, Romanized Hindi), or Hindi grammar mixed with English words (\form{C}, code-mixed Hinglish). Table~\ref{tab:example} shows one problem in all three forms.
 
-The ordering we observe is not new. CodeMixTax \citep{sthanika-2026-codemix} aligns the same 955 GSM8K questions across five forms and already reports Romanized Hindi below Romanized Hinglish, which is direct prior evidence for our main result. Code-mixed and Romanized math gaps appear elsewhere too \citep{yang-chai-2025-codemixbench,sarvam-2025-sarvamm,das-etal-2026-indiromcom}, and \citet{peter-etal-2026-mind} show that translation errors and answer extraction can skew multilingual math gaps. Building on this, we audit small open LLMs on newly drafted, human-reviewed E/R/C math triplets. We add: (1)~\textbf{new triplets}, drafted rather than derived from GSM8K and written in natural Roman spelling rather than scheme transliteration, with human review; (2)~\textbf{a scoring-aware frozen protocol}: on excluded fixtures a plausible final-answer instruction caused form-dependent scoring failures, and a seven-model compliance screen preceded model admission; (3)~\textbf{two separately reviewed cohorts} whose direction is consistent; (4)~\textbf{a pre-registered fine-tuning test} of whether Hinglish training helps Hinglish.
+The headline ordering is not new. CodeMixTax \citep{sthanika-2026-codemix} compared 955 aligned GSM8K problems across five forms and already reports lower accuracy on Romanized Hindi than on Romanized Hinglish. \citet{peter-etal-2026-mind} show that translation errors and answer extraction can change measured multilingual math gaps. Our question is therefore narrower: \emph{does the R deficit survive when the problems are newly written, reviewed by people, and scored with a protocol that separates formatting failures from mathematical ones?}
 
-\section{Related Work}
-
-\paragraph{Hindi and multilingual math.} MGSM translates GSM8K \citep{cobbe-etal-2021-gsm8k} into ten languages, but not Hindi \citep{shi-etal-2023-mgsm}. GSM8K-Hi is a human-verified machine translation of GSM8K into Devanagari \citep{kamath-etal-2025-benchmarking}, and HAWP has 2,336 Hindi arithmetic problems \citep{sharma-etal-2022-hawp}. \citet{anand-etal-2025-multilingual} tune on Hindi and English math, excluding Romanized Hindi; mCoT \citep{lai-nissim-2024-mcot}, MathOctopus \citep{chen-etal-2024-breaking} and XCOT \citep{chai-etal-2025-xcot} study multilingual math training.
-
-\paragraph{Code-mixed and Romanized evaluation.} CodeMixBench's Hindi--English GSM8K mixes Devanagari and Latin script \citep{yang-chai-2025-codemixbench}; Indi-RomCoM varies Romanized code-mixing intensity, without a separate monolingual-R condition \citep[preprint]{das-etal-2026-indiromcom}. Sarvam-M reports GSM8K accuracy falling from native-script to Romanized Indic input \citep{sarvam-2025-sarvamm}, and Romanized input also hurts health triage \citep{khullar-etal-2026-script}.
-
-\paragraph{Operation cues and spelling.} Math solvers exploit shallow cues \citep{patel-etal-2021-nlp}, and LLMs turn irrelevant phrases into operations \citep{mirzadeh-etal-2025-gsmsymbolic}. Romanized Hindi has no standard orthography \citep{bali-etal-2014-borrowing,roark-etal-2020-processing}. Token counts differ across languages \citep{petrov-etal-2023-tokenizers}; we treat them only as correlates.
-
-\section{Data}
-\label{sec:data}
-
-\paragraph{Families and forms.} A family is one problem with three renderings. \form{E} is English; \form{R} is Hindi phrasing in Roman script, with a borrowing list for numbers, units and established loanwords; \form{C} is Roman-script Hindi with English lexical material beyond that list. Six topics (comparison, money, fractions/percentages, ratios, rates/units, algebra) are covered. The original pilot drafted 30 families (five per topic), of which 24 form its cohort; Pilot-B adds 70 (12/12/12/12/11/11).
-
-\paragraph{Drafting, code gold, blind verification.} Gold is computed in code for every family. Claude (claude-opus-5-5) drafted Pilot-B; for the original 30, an author wrote the English statements and an OpenAI GPT model (via Codex) translated them into R and C. Claude and GPT each solved every Pilot-B rendering blind in a fresh context; no Qwen model ever drafted, solved or checked. Both solvers matched gold on 210/210 first-version and 15/15 revised renderings. This shows only that the text encodes the calculation; the solvers may share blind spots.
-
-\paragraph{Human review: original cohort.} Two humans (R01, R02) solved the mathematics independently before seeing gold; on the cohort's 72 renderings their answers agreed on 65, R02 matched gold on all 72, and the adjudicator (A01) confirmed gold for every cohort family. Language and equivalence review was by one human (R02) plus A01: R01's stage-2 judgments on 52 of the 72 cohort renderings were AI-prefilled and unverified, so they are excluded. Earlier review rounds were found non-independent and discarded. A01 decided 24 ACCEPT, 5 REVISE and 1 EXCLUDE (a near-duplicate); the cohort is the 24 families accepted without repair.
-
-\paragraph{Human review: Pilot-B.} One bilingual team member reviewed all of Pilot-B: 57 ACCEPT, 13 REVISE, 0 REJECT, with two equivalence failures. The same reviewer also reviewed the separate GPT-drafted (\texttt{gpt-6-astra}) follow-up test set; its Romanized Hindi was systematically over-formal (68/100 families needed repair, against 13/70 for Claude-drafted Pilot-B). This is descriptive: drafter is confounded with split, prompt and review timing; 62 of the 68 revisions targeted R.
-
-\paragraph{C as insertional Hinglish.} Review showed natural Hinglish to be mostly \emph{insertional}: Hindi grammar with English nouns, conjunct verbs and relation words (\emph{23 add karta hai}). Pilot-B C therefore requires English material beyond R's borrowing list but no English clause; the original cohort keeps the earlier clause-based definition, so the cohorts are reported separately.
-
-\paragraph{Operation-word lexicon and keep/switch balance.} An AI research assistant proposed 25 Hindi operation-word families with spelling variants, flagged as lexically ambiguous (\emph{bhinn} ``fraction''/``different''; \emph{bhaag} ``divide''/``run'') or context-dependent (\emph{kam}). One bilingual team member reviewed all entries (13 AI- or dictionary-assisted, then endorsed). On the original 30 drafts, a fixed matcher finds lexicon words in 27/30 R but only 10/30 C renderings, so a C advantage there could partly reflect easier vocabulary. Pilot-B counters this: C \emph{keeps} R's Hindi operation word in 18 families, \emph{switches} it to English in 17, and 35 are controls without one.
-
-\section{Protocol}
-\label{sec:protocol}
-
-\paragraph{Prompt and scoring.} One English instruction (\texttt{test1-english-final-v2}) is used for every form. It asks for a short explanation in English and a final line beginning \texttt{FINAL:}, followed by an English unit only when the answer has one and by nothing after a pure number (Appendix~\ref{app:prompt}). It was revised once on excluded data (\S\ref{sec:dev}), then frozen. The primary endpoint is a frozen strict scorer (v1.0.0): exactly one terminal \texttt{FINAL:} line, an exact rational value, and a unit validated against pre-declared aliases and conversions; missing, refused, ambiguous and truncated answers count as wrong. The secondary endpoint, \texttt{numeric\_literal\_v1}, adopted before the pilot, checks whether the literal value on the sole FINAL line equals gold. It is reported beside, never instead of, the strict endpoint. Disagreement does not prove a format-only error, and agreement does not rule out formatting failures that both endpoints reject \citep[cf.][]{peter-etal-2026-mind}.
-
-\paragraph{Models.} The primary backbone is Qwen3-4B \citep{qwen3-2025} at revision \texttt{1cfa9a72\ldots}, with NF4 4-bit quantization \citep{dettmers-etal-2023-qlora}, FP16 compute, thinking disabled, greedy decoding, a 1,024-token cap and a fresh context per prompt, on a Colab T4. Qwen3-8B and Llama-3.2-3B-Instruct \citep{meta-2024-llama32} are secondary, descriptive backbones under the identical protocol, in both cohorts. Both passed a rule declared before screening: at most 3/36 strict-invalid fixture outputs under the unchanged prompt and scorer, with no per-model tuning.
+We contribute:
+(1)~a set of new E/R/C math problems in natural Roman spelling, with answers computed in code, checked blind by two LLMs and reviewed by a bilingual human;
+(2)~a scoring check on held-out practice problems that exposed a format problem in the answer instruction before any real run, and a format screen of seven models;
+(3)~results on two separately reviewed problem sets, with an error audit that separates formatting from mathematics;
+(4)~a pre-registered fine-tuning test of whether training on Hinglish helps on Hinglish.
 
 \begin{table}[t]
 \centering
 \small
-\setlength{\tabcolsep}{2.6pt}
-\begin{tabular}{@{}lrcl@{}}
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
 \toprule
-Model & Inv. & E/R/C & Dominant failure \\
+\form{E} & A taxi charges \rs14 \textbf{per} km plus a fixed fee of \rs50. What is the fare for a 23 km ride? \\
+\form{R} & Ek taxi ka kiraaya \rs14 \textbf{prati} km hai, aur iske upar \rs50 ka nishchit shulk alag se lagta hai. 23 km ki sawaari ka kiraaya kitna hoga? \\
+\form{C} & Ek taxi \rs14 \textbf{per} km charge karti hai aur \rs50 ki fixed fee bhi leti hai. 23 km ki ride ka fare kitna hoga? \\
 \midrule
-Qwen3-1.7B$^\times$ & 36 & 0/0/0 & instruction echo \\
-Qwen3-4B$^\dagger$ & 0 & 12/10/12 & 2 R op-word misreadings \\
-Qwen3-8B & 0 & 12/12/12 & none (1 R in Devanagari) \\
-Llama-3.2-3B & 2 & 12/9/9 & value errors in R, C \\
-Phi-4-mini$^\times$ & 14 & 6/4/11 & inline FINAL; R repetition \\
-Granite-3.3-2B$^\times$ & 36 & 0/0/0 & commentary after FINAL \\
-Gemma-3-4B$^\times$ & -- & -- & no outputs (CUDA, FP16) \\
+Gold & $14 \times 23 + 50 = 372$; unit \rs\ (aliases such as \emph{rupees}) \\
+Output & \ldots\ \texttt{FINAL: 372 \rs} $\rightarrow$ correct (actual Qwen3-4B answer) \\
 \bottomrule
-\end{tabular}
-\caption{Format screening on the excluded fixtures (prompt v2; strict-invalid of 36; strict correct of 12 per form). $^\dagger$primary; $^\times$excluded from the pilot. Phi-4-mini and Granite were excluded before the $\le$3/36 rule was formalized; both exceed it.}
-\label{tab:screen}
+\end{tabularx}
+\caption{One problem from the main set in the three language forms. The operation word in bold is Hindi \emph{prati} in R and is switched to English \emph{per} in C (\S\ref{sec:opword}). The model must end with one \texttt{FINAL:} line, which the scorer reads.}
+\label{tab:example}
 \end{table}
+
+\section{Related Work}
+
+\paragraph{Hindi and multilingual math.} MGSM translates GSM8K \citep{cobbe-etal-2021-gsm8k} into ten languages, not including Hindi \citep{shi-etal-2023-mgsm}. For Hindi in Devanagari script there are GSM8K-Hi, a human-verified translation \citep{kamath-etal-2025-benchmarking}, HAWP, with 2,336 arithmetic problems \citep{sharma-etal-2022-hawp}, and HI-REASO, a multi-level Hindi math suite \citep{hosain-etal-2026-hireaso}. None of these compares Romanized Hindi with Hinglish. Multilingual math training \citep{lai-nissim-2024-mcot,chen-etal-2024-breaking,chai-etal-2025-xcot} and Hindi--English fine-tuning \citep{anand-etal-2025-multilingual} also leave out Romanized Hindi.
+
+\paragraph{Code-mixed and Romanized input.} CodeMixBench includes a Hindi--English code-mixed GSM8K evaluation \citep{yang-chai-2025-codemixbench}, and Indi-RomCoM evaluates seven tasks, including GSM8K, at three intensities of Romanized code-mixing, reporting aggregate degradation relative to English \citep[preprint]{das-etal-2026-indiromcom}; neither compares monolingual Romanized Hindi with Hinglish on the same problems. Sarvam-M reports lower GSM8K accuracy on Romanized than on native-script Indic input \citep{sarvam-2025-sarvamm} and Romanized input also hurts health triage \citep{khullar-etal-2026-script}.
+
+\paragraph{Spelling and operation cues.} Romanized Hindi has no standard spelling \citep{bali-etal-2014-borrowing,roark-etal-2020-processing}: the same word may be typed \emph{nahi}, \emph{nahin} or \emph{nai} \citep{gautam-2026-lipi}, so one spelling per problem cannot cover how people type. Math solvers rely on shallow cue words \citep{patel-etal-2021-nlp}, and LLMs turn irrelevant phrases into operations \citep{mirzadeh-etal-2025-gsmsymbolic}, which motivates our check on Hindi operation words.
+
+\section{Data}
+\label{sec:data}
+
+\paragraph{Terms.} A \emph{problem} is one word problem with one correct answer. Each problem is written in three \emph{language forms}, giving three \emph{versions} that share the same numbers and the same answer (Table~\ref{tab:example}). \form{E} is plain English. \form{R} uses Hindi words and grammar in Latin script; numbers, units and established loanwords (\emph{km}, \emph{taxi}) are allowed. \form{C} keeps Hindi grammar but must include English words beyond those loanwords (\emph{fixed fee}, \emph{charge karti hai}); whole English clauses are allowed but not required. We chose this definition after our reviewers judged natural Hinglish to be mostly of this insertional kind. Problems cover six topics: comparison, money, fractions and percentages, ratios, rates and units, and simple algebra.
+
+\paragraph{Two problem sets.} The \emph{main set} has 70 problems (210 versions). The \emph{replication set} has 24 problems from an earlier pilot of 30 and serves as a descriptive replication; it required C to contain whole English clauses, so the two sets are always reported separately and never pooled.
+
+\paragraph{Writing and checking the problems.} For every problem, the correct answer (\emph{gold}) is computed in code from a reference equation, not taken from a model. The main set was drafted by Claude (claude-opus-5-5). For the replication set, an author wrote the English problems and a GPT model, used through the Codex command-line tool, translated them into R and C. Before human review, Claude and GPT each solved every main-set version blind, in a fresh context with only the question text; both matched gold on all 210 initial wordings and all 15 revised wordings. No Qwen model wrote, solved or checked any item. Blind solving only shows that the text encodes the intended calculation; it says nothing about how natural the language is.
+
+\paragraph{Is the translation good? Human review.} Because model-written Hindi can be stiff, every evaluation set had human language review, and we report how much repair it needed. For the replication set, one human language reviewer plus an adjudicator judged the fluency and equivalence of all 30 drafts: 24 were accepted unchanged, 5 needed revision and 1 was dropped as a near-duplicate; the 24 accepted problems form the set. On their 72 versions, two people who solved the problems without seeing gold agreed on 65. The main set was reviewed in full by one bilingual team member: 57 accepted, 13 revised, none rejected, with two cases where a version did not match the others. Repairs were much more frequent in the GPT-drafted test set of our fine-tuning study (\S\ref{sec:ft}), where 68 of 100 problems needed repair (62 of them targeting R, whose Romanized Hindi the reviewer found systematically over-formal), than in the Claude-drafted main set (13 of 70); because drafter, set and review time differ, this comparison is only descriptive. Our R therefore leans formal (e.g.\ \emph{nishchit shulk} for ``fixed fee'' in Table~\ref{tab:example}), and every version is one of many possible spellings.
+
+\paragraph{Balancing Hindi operation words between R and C.}
+\label{sec:opword}
+A tempting explanation for a C advantage is that C replaces hard Hindi operation words (\emph{prati} ``per'', \emph{kam} ``less'', \emph{bache} ``left over'') with English ones. Some are ambiguous: \emph{bhinn} means both ``fraction'' and ``different''. In the earlier pilot drafts, a simple word matcher found listed operation words in 27 of 30 R versions but only 10 of 30 C versions, so any C advantage could partly reflect vocabulary. To test this, we built a reviewed list of 25 Hindi operation words with spelling variants, and in the main set C \emph{keeps} R's Hindi operation word in 18 problems (\emph{bache} stays \emph{bache}), \emph{switches} it to English in 17 (\emph{prati} becomes \emph{per}, Table~\ref{tab:example}), and 35 problems have no such word.
+
+\section{Evaluation Setup}
+\label{sec:protocol}
+
+\paragraph{Prompt.} Every version is sent with the same English instruction: give a short explanation in English, even if the question is not in English, and end with exactly one line \texttt{FINAL: <number or fraction>}, followed by an English unit only if the answer has one (Appendix~\ref{app:prompt}). The question text is the only user message.
+
+\paragraph{Scoring, with examples.} The \emph{strict scorer} reads the last line. It requires exactly one \texttt{FINAL:} line, the exact value, and a unit from a pre-declared list of aliases and conversions; missing, truncated or ambiguous answers count as wrong. For Table~\ref{tab:example}, the model's actual answer \texttt{FINAL: 372 \rs} is correct, and so would be \texttt{FINAL: 372 rupees}. \texttt{FINAL: 11 years old} is \emph{strict-invalid} because ``years old'' is not a listed unit, even though 11 is right. As a secondary measure fixed before the study, the \emph{numeric check} compares only the literal number on the \texttt{FINAL:} line with gold, with no unit handling; it has its own extraction rules, so it is not simply a looser strict score. We report it only as a secondary result, never in place of the strict score. Neither check alone proves that a failure was ``only formatting'', so a human-checked audit makes that call (\S\ref{sec:results}).
+
+\paragraph{Models.} The primary model is Qwen3-4B \citep{qwen3-2025}; Qwen3-8B and Llama-3.2-3B-Instruct \citep{meta-2024-llama32} are secondary. All run 4-bit quantized \citep{dettmers-etal-2023-qlora} on a free Colab T4 GPU with greedy decoding, thinking disabled and a 1,024-token output limit. A model was admitted only if at most 3 of 36 practice outputs were strict-invalid, with no per-model prompt changes (\S\ref{sec:dev}).
+
+\paragraph{Pre-registration.} The analysis plan for each set was fixed before any evaluation outputs on that set; the main set is primary. The replication set's plan was written after main-set results were known, so it is a descriptive replication.
+
+\section{Practice-Set Checks}
+\label{sec:dev}
+
+Before touching the two problem sets, we ran the pipeline on 12 separate practice problems (36 versions) that are permanently excluded from all results. These are development observations, not findings.
+
+\paragraph{The first instruction caused scoring failures.} The original instruction asked for \texttt{FINAL: <number or fraction> <unit when applicable>}. Qwen3-4B then appended unit words to plain numbers, as in \texttt{FINAL: 8 unitless}, and 10 of 36 outputs were strict-invalid; 8 of 12 R explanations also slipped into Devanagari script. After rewording the instruction (``write nothing after a pure number''), 0 of 36 were invalid and no R explanation contained Devanagari. One practice item and one unit alias were also changed at the same time, so this is not a clean causal test of the wording, but without the change many correct answers would have been scored wrong.
+
+\paragraph{Format compliance differs strongly across models.} Of seven models run on the practice problems with the revised instruction, only Qwen3-4B, Qwen3-8B and Llama-3.2-3B passed (Appendix~\ref{app:screen}). Within Qwen3, format compliance failed completely at 1.7B (36/36 invalid) but not at 4B or 8B (0/36), so the smaller model's mathematics could not even be scored. Without this check, a comparison across many models would mostly measure formatting.
+
+\section{Results on the Two Problem Sets}
+\label{sec:results}
 
 \begin{table}[t]
 \centering
@@ -93,120 +110,149 @@ Gemma-3-4B$^\times$ & -- & -- & no outputs (CUDA, FP16) \\
 \setlength{\tabcolsep}{2.2pt}
 \begin{tabular}{@{}lccc@{}}
 \toprule
-Backbone & E & R & C \\
+Model & E & R & C \\
 \midrule
-\multicolumn{4}{@{}l}{\emph{Pilot-B (primary), 70 families}} \\
+\multicolumn{4}{@{}l}{\emph{Main set (primary), 70 problems}} \\
 Qwen3-4B & 94.3 {\tiny[86.2, 97.8]} & 85.7 {\tiny[75.7, 92.1]} & 94.3 {\tiny[86.2, 97.8]} \\
-\quad invalid & 3 & 2 & 1 \\
 Qwen3-8B & 98.6 {\tiny[92.3, 99.7]} & 91.4 {\tiny[82.5, 96.0]} & 98.6 {\tiny[92.3, 99.7]} \\
-\quad invalid & 1 & 1 & 0 \\
 Llama-3.2-3B & 94.3 {\tiny[86.2, 97.8]} & 57.1 {\tiny[45.5, 68.1]} & 70.0 {\tiny[58.5, 79.5]} \\
-\quad invalid & 1 & 6 (5) & 4 (2) \\
 \midrule
-\multicolumn{4}{@{}l}{\emph{Original cohort, 24 families (no invalid outputs)}} \\
+\multicolumn{4}{@{}l}{\emph{Replication set, 24 problems}} \\
 Qwen3-4B & 100.0 {\tiny[86.2, 100.0]} & 91.7 {\tiny[74.2, 97.7]} & 100.0 {\tiny[86.2, 100.0]} \\
 Qwen3-8B & 100.0 {\tiny[86.2, 100.0]} & 95.8 {\tiny[79.8, 99.3]} & 100.0 {\tiny[86.2, 100.0]} \\
 Llama-3.2-3B & 87.5 {\tiny[69.0, 95.7]} & 62.5 {\tiny[42.7, 78.8]} & 91.7 {\tiny[74.2, 97.7]} \\
 \bottomrule
 \end{tabular}
-\caption{Strict accuracy (\%) by form and cohort, with 95\% Wilson intervals; the cohorts are never pooled. \emph{invalid}: strict-invalid outputs (truncated in parentheses). No refusals occurred. Qwen3-4B is primary.}
+\caption{Strict accuracy (\%) by language form, with 95\% Wilson intervals. The two sets are never pooled. Strict-invalid counts are in Appendix~\ref{app:invalid}.}
 \label{tab:acc}
 \end{table}
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
-\small
+\footnotesize
+\setlength{\tabcolsep}{1pt}
 \begin{tabular}{@{}lccc@{}}
 \toprule
-Backbone & E$-$R & E$-$C & R$-$C \\
+Model & E$-$R & E$-$C & R$-$C \\
 \midrule
-\multicolumn{4}{@{}l}{\emph{Pilot-B (primary), 70 families}} \\
-Qwen3-4B & $+$8.6 [$-$1.4, $+$18.6] (9/3) & 0.0 [$-$7.1, $+$7.1] (3/3) & $-$8.6 [$-$15.7, $-$1.4] (1/7) \\
-Qwen3-8B & $+$7.1 [0.0, $+$14.3] (6/1) & 0.0 [$-$4.3, $+$4.3] (1/1) & $-$7.1 [$-$14.3, 0.0] (1/6) \\
-Llama-3.2-3B & $+$37.1 [$+$24.3, $+$50.0] (28/2) & $+$24.3 [$+$11.4, $+$37.1] (21/4) & $-$12.9 [$-$27.1, $+$1.4] (10/19) \\
-\midrule
-\multicolumn{4}{@{}l}{\emph{Original cohort, 24 families}} \\
-Qwen3-4B & $+$8.3 [0.0, $+$20.8] (2/0) & 0.0 [0.0, 0.0] (0/0) & $-$8.3 [$-$20.8, 0.0] (0/2) \\
-Qwen3-8B & $+$4.2 [0.0, $+$12.5] (1/0) & 0.0 [0.0, 0.0] (0/0) & $-$4.2 [$-$12.5, 0.0] (0/1) \\
-Llama-3.2-3B & $+$25.0 [$+$4.2, $+$45.8] (7/1) & $-$4.2 [$-$16.7, $+$8.3] (1/2) & $-$29.2 [$-$45.8, $-$12.5] (0/7) \\
+Qwen3-4B & $+$8.6 {\tiny[$-$1.4, 18.6]} & 0.0 {\tiny[$-$7.1, 7.1]} & $-$8.6 {\tiny[$-$15.7, $-$1.4]} \\
+Qwen3-8B & $+$7.1 {\tiny[0.0, 14.3]} & 0.0 {\tiny[$-$4.3, 4.3]} & $-$7.1 {\tiny[$-$14.3, 0.0]} \\
+Llama-3B & $+$37.1 {\tiny[24.3, 50.0]} & $+$24.3 {\tiny[11.4, 37.1]} & $-$12.9 {\tiny[$-$27.1, 1.4]} \\
 \bottomrule
 \end{tabular}
-\caption{Paired family differences (percentage points) with 95\% intervals from 10,000 family-bootstrap resamples (seed 101), computed within each cohort. In parentheses: discordant families correct only in the first / only in the second form. Zero-width intervals at ceiling are not evidence of equivalence.}
+\caption{Main-set paired differences between forms (points), with 95\% intervals from 10,000 bootstrap resamples over problems. Problems correct only in the first / only in the second form: Qwen3-4B 9/3, 3/3, 1/7; Qwen3-8B 6/1, 1/1, 1/6; Llama 28/2, 21/4, 10/19. Replication set: Appendix~\ref{app:repdiff}.}
 \label{tab:diff}
-\end{table*}
+\end{table}
 
-\section{Development Findings (Not Results)}
-\label{sec:dev}
+Each model ran once on each set and answered every version. Tables~\ref{tab:acc} and~\ref{tab:diff} give accuracies and paired differences.
 
-All evidence here comes from 36 AI-authored, unreviewed fixture prompts (12 families $\times$ E/R/C), \textbf{permanently excluded} from both cohorts and all later data; every rate is only an indication.
+\paragraph{Romanized Hindi scores lowest for every model.} R is the lowest-scoring form for all three models in both sets. On the main set the gap to English is modest for Qwen (8.6 and 7.1 points; both intervals include zero) and large for Llama (37.1 points [$+$24.3, $+$50.0]). The replication set shows the same direction, although Qwen is near ceiling there.
 
-\paragraph{Format confound and v1$\to$v2.} Under the original instruction (\texttt{FINAL: <number or fraction> <unit when applicable>}), 10/36 Qwen3-4B outputs were strict-invalid, all \texttt{invalid\_unit}; strict-correct counts were 9/7/9 on E/R/C. In 8, a unit word was appended to a dimensionless answer (\texttt{8 unitless}). With v2, 0/36 were invalid, the endpoints agreed on all 36, and counts were 12/10/12; as the fixtures also changed (one R repair, one alias), 10$\to$0 is not an isolated prompt effect. \textbf{Devanagari drift:} under v1, 8/12 R explanations contained Devanagari despite the English instruction (0/12 for E and for C); under v2, 0/12. (Heuristic detector.)
+\paragraph{Hinglish is close to English for Qwen on these sets.} Both Qwen models have the same aggregate accuracy on E and C in both sets. This is not item-level identity (on the main set, 3 problems are right only in E and 3 only in C for Qwen3-4B) and not a test of equivalence. For Llama, C sits well below E on the main set (24.3 points) but not on the replication set. The tie did not recur on the separate fine-tuning test set, where the unchanged Qwen3-4B scores 85\% on E but only 66\% on C (and 63\% on R; \S\ref{sec:ft}).
 
-\paragraph{Cross-model format compliance.} Six more models ran on the same prompts under frozen v2 (Table~\ref{tab:screen}). Phi-4-mini's inline FINAL lines (rejected by both endpoints) and R repetition to the token cap (6/12) make its C\,>\,E ordering a formatting artifact. Within Qwen3, instruction following broke before mathematics (36/36 invalid at 1.7B, 0/36 at 4B and 8B); without a compliance check, a multi-model comparison would mostly measure formatting.
+\paragraph{No sign that Hindi operation words explain the R gap.} If R errors came from Hindi operation words, R accuracy should be lowest in problems that contain them. It is not: for all three models, R accuracy in problems without a tagged operation word was no higher than in the \emph{keep} group (keep/switch/none: Qwen3-4B 89/82/86\%, Qwen3-8B 94/94/89\%, Llama 67/59/51\%). The groups are small (18/17/35) and the split is descriptive, so it gives no consistent evidence that these words explain the gap.
 
-\paragraph{Repeated \emph{bhaag}/\emph{bhinn} misreadings.} Under v2, Qwen3-4B's only errors were two R items (AI-checked only): \emph{bhaag dekar bhinn likho} (``divide, write as a fraction'') was answered as a difference, and \emph{kitna bhinn istemaal hua} (``what fraction was used'') as the remaining count, as Llama-3.2-3B also did; \emph{bhinn} also means ``different''. With $n=2$, this is \emph{consistent with} operation-word misreading, not evidence for it, and motivated the lexicon and keep/switch design.
-
-\section{Pilot Results}
-\label{sec:results}
-
-Each cohort was analysed under a pre-registration fixed before any of its outputs; Pilot-B is primary. The original cohort's plan was written with Pilot-B results known, so it is a descriptive replication. Each backbone ran once per cohort and completed every rendering (210/210; 72/72). The cohorts differ in items, review and C definition and are never pooled.
-
-\paragraph{Romanized Hindi is the hard case.} R is the lowest-scoring form for every backbone in both cohorts (Tables~\ref{tab:acc} and~\ref{tab:diff}). In Pilot-B the deficit is modest for Qwen (8.6 and 7.1 points; intervals touch zero) and large for Llama (37.1 points, [$+$24.3, $+$50.0]); Qwen3-8B improves all forms but keeps the R deficit. The direction replicates for every model in the original cohort, where Qwen is near ceiling (E $=$ C $=$ 100\%) and Llama's E$-$R deficit is 25.0 points [$+$4.2, $+$45.8]. Zero-width intervals at ceiling do not show equivalence.
-
-\paragraph{Hinglish and English: equal aggregate accuracy for Qwen.} Both Qwen models have equal observed aggregate accuracy on E and C in both cohorts (E$-$C $=$ 0.0), but neither itemwise identity (Pilot-B discordances 3/3, 1/1) nor equivalence. C exceeds R; for Qwen3-4B in Pilot-B the R$-$C interval excludes zero. For Llama, C lies well below E in Pilot-B ($+$24.3 points) but not in the original cohort, so C's position is model- and cohort-dependent.
-
-\paragraph{The operation-word hypothesis is not supported.} In a pre-registered descriptive Pilot-B split by whether C keeps or switches R's Hindi operation word (or R has none), R accuracy is similar across strata for every model (keep/switch/none): Qwen3-4B 89/82/86\%, Qwen3-8B 94/94/89\%, Llama 67/59/51\%. Many Llama R errors are arithmetic slips on simple items. In the original cohort, one Qwen3-4B R error (\emph{Riya se 5 kam} ``5 fewer than Riya'' read as addition) is an isolated operation-word misreading.
-
-\paragraph{Residual format effects.} The numeric endpoint agrees with strict scoring on every Llama Pilot-B rendering and on all original-cohort renderings, which does not rule out failures both reject (Llama: 11 strict-invalid Pilot-B outputs, 7 truncated). For Qwen, the pre-registered secondary grammar rejects a \emph{trailing} rupee symbol (\texttt{FINAL: 1575 \rs}) that strict scoring accepts, explaining every strict-correct/numeric-fail case (30 for Qwen3-4B, 36 for 8B); a post-hoc allowance restores agreement. Three of Qwen3-4B's four Pilot-B E failures are correct values with unlisted unit phrases (\texttt{11 years old}), and one C failure an unlisted spelling (\texttt{300 rupye}).
-
-\paragraph{Audit and instruction following.} Two AI models pre-tagged Qwen3-4B's Pilot-B outputs blind to each other ($\kappa = 0.94$, $0.96$); a human checked all disagreements and 20 agreed rows (App.~\ref{app:audit}). Of 18 strict failures, 6 are format-only; substantive errors concentrate in R (8, vs.\ 1 in E and 3 in C). English explanations fell from 70/70 (E) to 53/70 (R) and 59/70 (C).
+\paragraph{What the errors look like.} Two AI models first labelled each of Qwen3-4B's main-set outputs with an error type, blind to each other ($\kappa$ = 0.94 for error type, 0.96 for English compliance); a human then checked every disagreement and 20 agreed rows (Appendix~\ref{app:audit}). Of Qwen3-4B's 18 strict failures, 6 were formatting only, e.g.\ a correct value with an unlisted unit (\texttt{FINAL: 11 years old}, \texttt{FINAL: 300 rupye}). The other 12, including one unresolved case with ambiguous wording, concentrate in R: 8, against 1 in E and 3 in C. A typical R error changes the relation between quantities. For ``Of the remaining saplings, 1/4 were planted on Tuesday'', the R version \emph{Baaki paudhon ka 1/4} was read as 1/4 of \emph{all} saplings (answer 150, gold 180), while the E and C versions were solved correctly. English explanations also dropped on R (53/70, against 70/70 on E and 59/70 on C).
 
 \section{Fine-tuning Follow-up}
 \label{sec:ft}
 
-A separate pre-registration asked whether adding Hinglish to English training helps Hinglish more than adding Romanized Hindi. Three QLoRA arms of Qwen3-4B (E+E, E+R, E+C; identical English targets) were trained with three paired seeds, frozen by hash and evaluated once on 100 held-out families (App.~\ref{app:ft}). The confirmatory E+C$-$E+R contrast on C was $-$4.3 points [$-$8.0, $-$0.7], negative for every seed: label \emph{harm}. All arms lost 24--26 points on E against the unchanged model, with answers a third as long, so this tests a training recipe, not code-switching as such.
+A second pre-registered study asked whether adding Hinglish to English training data helps Hinglish more than adding R. We fine-tuned Qwen3-4B with QLoRA in three ways that differ only in the second copy of each training problem: English again (E+E), Romanized Hindi (E+R) or Hinglish (E+C). All three see the same 160 problems and learn the same English solution (three seeds each). The nine models were frozen and evaluated once on 100 held-out problems (Appendix~\ref{app:ft}).
+
+E+C scored 4.3 points \emph{lower} than E+R on Hinglish questions ([$-$8.0, $-$0.7]; negative for every seed), which our pre-registered rule labels \emph{harm}. A human-checked audit of all E+R and E+C failures on Hinglish questions found that the gap comes from real errors (132 substantive errors for E+C against 113 for E+R), not formatting. However, the fine-tuned models also lost 24--26 points on English relative to the unchanged model (averaged over seeds; 21--31 for individual models), and wrote answers about a third as long. The result concerns one recipe with short reference solutions, not code-mixed training in general.
 
 \section{Conclusion}
 
-With the mathematics fixed, small open models were least accurate on Romanized Hindi, by a model-specific amount; formats need checking on excluded data, and the tested Hinglish fine-tuning recipe did not help.
+With the mathematics fixed and a frozen, format-aware scorer, small open models were least accurate on Romanized Hindi, by a model-dependent amount, and a human audit separated formatting failures from real errors.
 
 \section*{Limitations}
 
 \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
-\item \textbf{Diagnostic scale.} With 70 and 24 families per cohort, intervals are wide and the vocabulary strata are sparse and descriptive. The original cohort is near ceiling for Qwen, and its analysis plan was written after Pilot-B results were known.
-\item \textbf{Thin development evidence.} \S\ref{sec:dev} rests on 12 unreviewed fixture families, and the prompt was revised after seeing their outputs; no pilot item was used to design the prompt.
-\item \textbf{Limited language review.} Pilot-B, the test set and the lexicon each had one bilingual reviewer, who is a team member; the original cohort had one human language reviewer plus an adjudicator. Part of the lexicon was AI-assisted, and \emph{anupat} is unconfirmed. Naturalness judgments reflect few speakers' register.
-\item \textbf{AI-authored data.} Items share LLM drafting styles. Claude both drafted and solved Pilot-B. The GPT/Claude repair contrast is confounded with split and prompt.
-\item \textbf{Different C definitions.} The original cohort and Pilot-B define C differently, which prevents a simple pooled C estimate.
-\item \textbf{Models.} All backbones are small, quantized, greedy and non-thinking. Admitting models by format compliance excludes families whose formatting the scorer does not accept.
-\item \textbf{No script control.} There is no Devanagari arm, so an E--R gap mixes script, language, register and spelling. C $\approx$ E with R $<$ E would suggest vocabulary but would not identify it. Each R rendering is one of many possible spellings.
-\item \textbf{Fine-tuning recipe.} The follow-up trains on short reference solutions, under which every arm degraded; it cannot separate a code-switching effect from this recipe, used one 4B backbone, and its interval is conditional on the trained checkpoints, ignoring seed variance. The test set's R and C were GPT-drafted and repaired by one reviewer.
+\item \textbf{Small scale.} With 70 and 24 problems, intervals are wide and the operation-word groups are small. Qwen is near ceiling on the replication set, whose analysis plan was written after main-set results were known.
+\item \textbf{Thin development evidence.} \S\ref{sec:dev} rests on 12 unreviewed practice problems, and the instruction was changed after seeing their outputs; no problem from either set was used to design the instruction.
+\item \textbf{Limited language review.} The main set, the fine-tuning test set and the operation-word list each had one bilingual reviewer, who is a team member; the replication set had one language reviewer plus an adjudicator. Part of the word list was AI-assisted, and one entry (\emph{anupat}) is unconfirmed. Naturalness reflects few speakers' register, and our R leans formal.
+\item \textbf{AI-written data.} Items share LLM drafting styles, and Claude both drafted and solved the main set. The GPT/Claude repair contrast is confounded with set and prompt.
+\item \textbf{Different C definitions.} The two sets define C differently, which prevents a pooled C estimate.
+\item \textbf{Models.} All models are small, quantized, greedy and non-thinking. Admitting models by format compliance excludes models whose formatting the scorer does not accept.
+\item \textbf{No script control.} There is no Devanagari version, so an E--R gap mixes script, language, register and spelling, and each R version is one spelling among many.
+\item \textbf{Fine-tuning recipe.} Every fine-tuned model degraded under the short-solution recipe, so the study cannot separate a code-mixing effect from the recipe. It used one 4B model, and its interval is conditional on the trained checkpoints, ignoring seed variance. The test set's R and C were GPT-drafted and repaired by one reviewer.
 \item \textbf{Contamination.} The items are new, but the models' pretraining data cannot be audited.
 \end{itemize}
 
 \section*{Ethics Statement}
 
-\textbf{Consent and credit.} Reviewers received a consent note covering the task, data use and release; all reviewers consented to release under CC BY 4.0. Reviewers will be credited in the camera-ready acknowledgments or as authors, as appropriate and according to their stated preference (the adjudicator declined credit). The review was performed by teammates; identifying reviewer details are excluded from this anonymous submission. The human checks of the output audits were done by the authors.
+\textbf{Consent and credit.} Reviewers received a consent note covering the task, data use and release; all consented to release under CC BY 4.0. Reviewers will be credited in the camera-ready acknowledgments or as authors, according to their stated preference (the adjudicator declined credit). The review was performed by teammates; identifying details are excluded from this anonymous submission. The human checks of the output audits were done by the authors.
 
-\textbf{AI-assistance disclosure.} (1) \emph{AI-drafted items:} renderings were drafted by an LLM (Claude for Pilot-B and the training split, GPT for test and development); for the original pilot, the English statements are author-written and R and C were LLM-translated. The families were then checked against code-computed gold and reviewed by humans; Pilot-B was also verified blind by two LLM solvers. (2) \emph{AI-assisted human review:} humans made every acceptance decision, but some lexicon entries and some text edits were drafted by AI before reviewers confirmed them (\S\ref{sec:data}). In the original cohort, one reviewer's AI-prefilled, unverified stage-2 judgments were excluded. (3) \emph{Writing and coding:} AI assistants helped write the evaluation and analysis code, the research notes and this manuscript, and recorded protocol decisions under the authors' delegation. The authors reviewed all of this and take responsibility for it. Systems used: Claude Opus 5.5 (Anthropic) and GPT-6 Astra and GPT-6.1 Sol (OpenAI, via the Codex CLI).
+\textbf{AI-assistance disclosure.} (1) \emph{AI-drafted items:} items were drafted by an LLM (Claude for the main set and the training split, GPT for the fine-tuning test and development splits); for the replication set, the English problems are author-written and R and C were LLM-translated. All items were checked against code-computed gold; the evaluation sets were reviewed by humans in full, and the fine-tuning training and development splits on a 45-problem sample. The main set was also verified blind by two LLM solvers. (2) \emph{AI-assisted human review:} humans made every acceptance decision, but some word-list entries and text edits were drafted by AI before reviewers confirmed them. In the replication set, one reviewer's AI-prefilled, unverified judgments were excluded. (3) \emph{Writing and coding:} AI assistants helped write the evaluation and analysis code, the research notes and this manuscript, and recorded protocol decisions under the authors' delegation. The authors reviewed all of this and take responsibility for it. Systems used: Claude Opus 5.5 (Anthropic) and GPT-6 Astra and GPT-6.1 Sol (OpenAI, via the Codex CLI).
 
-\textbf{Data.} The items are invented everyday word problems and are not expected to contain personal information (they use invented first names; an automated scan found no contact details). Romanized Hindi varies by region and register, and our renderings reflect few speakers. These findings concern model behaviour under a narrow protocol, not the abilities of Hindi speakers. The artifacts are intended for research, not deployment. Data are released under CC BY 4.0 and code under MIT; Qwen3 uses Apache 2.0 and Llama 3.2 its Community License. The test set was used once, for the confirmatory fine-tuning evaluation, and will be released with the camera-ready version.
+\textbf{Data.} The items are invented everyday word problems with invented first names; an automated scan found no contact details. Romanized Hindi varies by region and register, and our versions reflect few speakers. The findings concern model behaviour under a narrow protocol, not the abilities of Hindi speakers. The artifacts are for research, not deployment. Data are released under CC BY 4.0 and code under MIT; Qwen3 uses Apache 2.0 and Llama 3.2 its Community License. The fine-tuning test set was used once, for the confirmatory evaluation, and will be released with the camera-ready version.
 
 \bibliography{references}
 
-
 \appendix
+
 \section{Frozen prompt}\label{app:prompt}
-System message used for every form and model (\texttt{test1-english-final-v2}):
+System message used for every form and model (revised instruction):
 
 \begin{quote}\small\ttfamily
 Solve the problem. Give a short explanation in English, even if the question is not in English. End with exactly one line: FINAL: <number or fraction>, followed by its unit in English only if the answer has a unit; write nothing after a pure number or fraction.
 \end{quote}
 The user message is the question text alone. Decoding is greedy and non-thinking, with a 1,024-token output cap.
 
+\section{More examples}\label{app:examples}
 
-\section{Audit of Qwen3-4B Pilot-B outputs}\label{app:audit}
-Primary category per output (first applicable in the pre-registered order; 70 per form). Labels are the agreed AI pre-tag (186 outputs) or the human label (24 outputs: the 4 tagger disagreements and 20 random agreed rows). One human label, ``ambiguous'' (PB033-R, flagged as an ambiguous question), is mapped to \emph{unresolved}.
+\paragraph{Switch and keep examples.} In the problem below, R's Hindi word \emph{kam} (``fewer'') is switched to English in C, and \emph{milkar} (``together'') becomes \emph{total}.
+\begin{quote}\small
+\textbf{E:} Arjun picked 68 mangoes from the orchard. Kabir picked 23 fewer mangoes than Arjun. How many mangoes did the two boys pick together?\\
+\textbf{R:} Arjun ne bagiche se 68 aam tode. Kabir ne Arjun se 23 aam kam tode. Dono ladkon ne milkar kitne aam tode?\\
+\textbf{C:} Arjun ne bagiche se 68 aam tode. Kabir picked 23 fewer mangoes than Arjun. Dono ladkon ne total kitne aam tode?\\
+\textbf{Gold:} $68 + (68-23) = 113$ mangoes.
+\end{quote}
+In a \emph{keep} problem, C retains the Hindi word: E ``How many kilograms of rice are left?'', R and C both end \emph{Ab kitne kg chaawal bache hain?}
+
+\paragraph{An R error with script drift.} Question (R): \emph{Ek phalon ki tokri mein seb aur kelon ka anupaat 3:7 hai. Agar tokri mein 21 seb hain, to usmein kitne kele hain?} (E, paraphrased: the ratio of apples to bananas is 3:7; with 21 apples, how many bananas?). Qwen3-4B answered in partly Devanagari script and computed $21 \times 7 = 147$ instead of $21/3 \times 7 = 49$, ending \texttt{FINAL: 147}. The E and C versions were strict-correct (\texttt{FINAL: 49}).
+
+\section{Format screen}\label{app:screen}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrcl@{}}
+\toprule
+Model & Inv. & E/R/C & Main failure \\
+\midrule
+Qwen3-1.7B$^\times$ & 36 & 0/0/0 & copies the instruction \\
+Qwen3-4B$^\dagger$ & 0 & 12/10/12 & 2 R operation misreadings \\
+Qwen3-8B & 0 & 12/12/12 & none (1 R in Devanagari) \\
+Llama-3.2-3B & 2 & 12/9/9 & value errors in R, C \\
+Phi-4-mini$^\times$ & 14 & 6/4/11 & inline FINAL; R repetition \\
+Granite-3.3-2B$^\times$ & 36 & 0/0/0 & comments after FINAL \\
+Gemma-3-4B$^\times$ & -- & -- & no outputs (CUDA, FP16) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Practice problems, revised instruction. \emph{Inv.}: strict-invalid of 36; E/R/C: strict correct of 12 per form. $^\dagger$primary; $^\times$not admitted. Phi-4-mini and Granite were excluded before the $\le$3/36 rule was formalized; both exceed it. Phi-4-mini's apparent C\,>\,E ordering comes from formatting failures (inline FINAL lines, rejected by both checks, and 6 of 12 R outputs repeating until the token limit).
+
+\section{Replication-set paired differences}\label{app:repdiff}
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{1pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & E$-$R & E$-$C & R$-$C \\
+\midrule
+Qwen3-4B & $+$8.3 {\tiny[0.0, 20.8]} & 0.0 {\tiny[0.0, 0.0]} & $-$8.3 {\tiny[$-$20.8, 0.0]} \\
+Qwen3-8B & $+$4.2 {\tiny[0.0, 12.5]} & 0.0 {\tiny[0.0, 0.0]} & $-$4.2 {\tiny[$-$12.5, 0.0]} \\
+Llama-3B & $+$25.0 {\tiny[4.2, 45.8]} & $-$4.2 {\tiny[$-$16.7, 8.3]} & $-$29.2 {\tiny[$-$45.8, $-$12.5]} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Discordant problems (first/second form): Qwen3-4B 2/0, 0/0, 0/2; Qwen3-8B 1/0, 0/0, 0/1; Llama 7/1, 1/2, 0/7. Zero-width intervals at ceiling are not evidence that two forms are equivalent.
+
+\section{Strict-invalid outputs and the numeric check}\label{app:invalid}
+Strict-invalid outputs on the main set (E/R/C; truncated in parentheses): Qwen3-4B 3/2/1, Qwen3-8B 1/1/0, Llama 1/6\,(5)/4\,(2). The replication set had none, and no refusals occurred. The numeric check agrees with strict scoring on every Llama main-set version and on all replication-set versions, which does not rule out failures both reject (Llama: 11 strict-invalid main-set outputs, 7 truncated). For Qwen, the pre-registered numeric check rejects a \emph{trailing} rupee symbol (\texttt{FINAL: 1575 \rs}) that strict scoring accepts, which explains every strict-correct/numeric-fail case (30 for Qwen3-4B, 36 for 8B); a post-hoc allowance for the trailing symbol recovers those cases. In the replication set, one Qwen3-4B R error (\emph{Riya se 5 kam}, ``5 fewer than Riya'', read as addition) is an isolated operation-word misreading. During the practice run, Qwen3-4B's two errors were both R items involving \emph{bhinn} or \emph{bhaag} (``fraction''/``divide''); with $n=2$ this was only a hint, and it motivated the operation-word design.
+
+\section{Audit of Qwen3-4B main-set outputs}\label{app:audit}
+Primary error type per output (first applicable in a pre-registered order; 70 per form). Labels are the agreed AI label (186 outputs) or the human label (24 outputs: the 4 disagreements and 20 random agreed rows). One human label, ``ambiguous'' (an ambiguous question), is mapped to \emph{unresolved}. \emph{language\_drift} marks correct answers whose explanation was not in English.
 
 \begin{center}\small
 \begin{tabular}{lrrr}
@@ -225,10 +271,10 @@ English-compliant explanation & 70 & 53 & 59 \\
 \bottomrule
 \end{tabular}
 \end{center}
-Exploratory (not pre-registered): by a heuristic count, Llama explained 60/70 Pilot-B R outputs in Romanized-Hindi prose. On Llama's Pilot-B C outputs, Romanized-Hindi-prose explanations were correct 13/27 against 36/43 for English explanations, an association confounded by item difficulty.
+Exploratory (not pre-registered): by a heuristic count, Llama explained 60 of 70 main-set R outputs in Romanized-Hindi prose. On Llama's main-set C outputs, Romanized-Hindi explanations were correct 13 of 27 times against 36 of 43 for English explanations, an association confounded by item difficulty.
 
 \section{Fine-tuning follow-up: design and results}\label{app:ft}
-\textbf{Design.} Qwen3-4B (same revision), NF4 QLoRA, rank 16, $\alpha=32$, 60 updates of 16 examples (three passes over 160 training families), learning rate $10^{-4}$ with six warm-up updates and cosine decay to $10^{-5}$. Each arm pairs every English item with its rendering in the named form; all arms supervise the same English solution. Seeds 11/22/33 fix initialization and data order, shared across arms. The 40-family DEV split was used only for sanity checks, never for selection. Infrastructure failures allowed one identical restart; none was needed (9/9 runs valid at the first attempt). The adapters, code and baseline were frozen by SHA-256 before final evaluation (access deviation: App.~\ref{app:repro}). The test set has 100 families (300 renderings per checkpoint), scored with the frozen strict scorer and unchanged prompt. \textbf{Decision rule} on the 95\% paired family bootstrap of E+C$-$E+R on C (seed-averaged; 10,000 resamples): harm if $U<0$; informative null if $L\le0\le U<5$; inconclusive if $L\le0$ and $U\ge5$; support if $L>0$ (useful support if $L>5$); a degenerate interval overrides all labels. Two evaluation interruptions each left one infrastructure-failure record; resume preserved committed responses without regeneration. An independent check reproduced all strict checkpoint accuracies and the primary bootstrap exactly.
+\textbf{Design.} Qwen3-4B (same revision), 4-bit QLoRA, rank 16, $\alpha=32$, 60 updates of 16 examples (three passes over 160 training problems), learning rate $10^{-4}$ with six warm-up updates and cosine decay to $10^{-5}$. Each arm pairs every English item with its version in the named form; all arms learn the same English solution. Seeds 11/22/33 fix initialization and data order, shared across arms. A 40-problem development split was used only for sanity checks, never for model selection. Infrastructure failures allowed one identical restart; none was needed (9 of 9 runs valid at the first attempt). The models, code and baseline were frozen by SHA-256 before final evaluation (access deviation: Appendix~\ref{app:repro}). The test set has 100 problems (300 versions per model), scored with the frozen strict scorer and unchanged prompt. \textbf{Decision rule} on the 95\% paired bootstrap of E+C$-$E+R on C (seed-averaged; 10,000 resamples): harm if $U<0$; informative null if $L\le0\le U<5$; inconclusive if $L\le0$ and $U\ge5$; support if $L>0$ (useful support if $L>5$); a degenerate interval overrides all labels. Two evaluation interruptions each left one infrastructure-failure record; resuming kept committed responses without regenerating them. An independent check reproduced every strict accuracy and the primary bootstrap exactly.
 
 \begin{center}\small
 \begin{tabular}{lrrr}
@@ -256,14 +302,13 @@ E+C$-$E+R on R & $+$3.3 [$-$2.0, $+$8.7] \\
 \bottomrule
 \end{tabular}
 \end{center}
-Per-seed E+C$-$E+R on C: $-$3, $-$1, $-$9 points. The secondary numeric endpoint gives $-$5.7 [$-$11.0, $-$0.7]. Rows other than the first are descriptive. Median output length is 42 tokens for trained arms against 113 for the unchanged model (all forms); in an exploratory decomposition, numerically wrong answers account for most of the trained arms' deficit against the unchanged model (13--22 points per form), and excess number-correct unit failures for 3--11 points; numerically unscored failures are a separate residual. On these test items the unchanged model again scores lowest on R (63\%), but C (66\%) lies far below E (85\%), unlike Pilot-B; this set was GPT-drafted and its R needed heavy repair (\S\ref{sec:data}). A two-tagger audit of all E+R and E+C failures on C, with every label human-checked, finds 113 vs.\ 132 substantive errors and 46 vs.\ 40 format-only failures, so the confirmatory deficit is not a formatting artifact.
-
+Per-seed E+C$-$E+R on C: $-$3, $-$1, $-$9 points. The numeric check gives $-$5.7 [$-$11.0, $-$0.7]. Rows other than the first are descriptive. Median output length is 42 tokens for trained models against 113 for the unchanged model (all forms); in an exploratory decomposition, numerically wrong answers account for most of the trained models' deficit against the unchanged model (13--22 points per form), and excess number-correct unit failures for 3--11 points; numerically unscored failures are a separate residual. This test set was GPT-drafted and its R needed heavy repair (\S\ref{sec:data}). A two-tagger audit of all E+R and E+C failures on C, with every label human-checked, finds 113 vs.\ 132 substantive errors and 46 vs.\ 40 format-only failures, so the confirmatory deficit is not a formatting artifact.
 
 \section{Reproducibility and protocol disclosures}\label{app:repro}
-The anonymous supplement includes pilot data, scored outcomes, the registered analysis and relevant implementation sources, the amended Phase-2 plan, and a model-free verifier of the final score matrix. Final-test wording, raw final-test generations and adapter weights are withheld from this review bundle; the score matrix supports checking the reported primary contrast but not independent rescoring. Original source hashes are retained separately from anonymized document hashes. The final-test data are planned for release with the camera-ready version.
+The anonymous supplement includes the main and replication data, scored outcomes, the registered analysis and relevant implementation sources, the amended fine-tuning plan, and a model-free verifier of the final score matrix. \textbf{What reviewers can and cannot check:} the score matrix lets reviewers verify every strict accuracy in the fine-tuning table and the primary contrast. Because the fine-tuning test wording, its raw generations and the adapter weights are withheld from this review bundle, independent rescoring of that test set is not possible until the camera-ready release. Original source hashes are kept separately from anonymized document hashes.
 
-\textbf{Access deviation.} Before training, unattended CPU tests parsed and temporarily extracted FINAL\_TEST bytes for validation/scoring instead of performing only the permitted byte hashing. Amendments 2--3 disclosed this before any Phase-2 model output, and the tests were changed to DEV fixtures. No evaluation-backbone generation occurred; statements that nobody viewed item content or used it for choices are participant attestations, not independently provable from repository history. The amended plan and implementation were frozen before DEV inference and training.
+\textbf{Access deviation.} Before training, unattended CPU tests parsed and temporarily extracted test-set bytes for validation and scoring instead of performing only the permitted byte hashing. Amendments 2--3 disclosed this before any fine-tuning model output, and the tests were switched to development fixtures. No evaluation-model generation occurred; statements that nobody viewed item content or used it for choices are participant attestations, not independently provable from repository history. The amended plan and implementation were frozen before development inference and training.
 
-\textbf{Stack and accounting.} All Phase-2 runs used a T4, torch 2.11.0+cu130, transformers 4.51.3, bitsandbytes 0.50.2, PEFT 0.15.2, NF4 double quantization, FP16 compute and SDPA math attention. Nine 60-update training runs required roughly three GPU-hours of updates at about 20 seconds each, excluding loading, saving, DEV checks and interruptions. The supplement reports measured final-generation latency separately; these are component costs, not a complete project-wide GPU-hour total. A changed Colab image was refused before opening a run, and the registered stack was restored. Inference was greedy; bitwise determinism across hardware/software stacks is not guaranteed.
+\textbf{Stack and accounting.} All fine-tuning runs used a T4, torch 2.11.0+cu130, transformers 4.51.3, bitsandbytes 0.50.2, PEFT 0.15.2, NF4 double quantization, FP16 compute and SDPA math attention. Nine 60-update training runs needed roughly three GPU-hours of updates at about 20 seconds each, excluding loading, saving, development checks and interruptions. The supplement reports measured generation latency separately; these are component costs, not a complete project-wide GPU-hour total. A changed Colab image was refused before opening a run, and the registered stack was restored. Inference was greedy; bitwise determinism across hardware and software stacks is not guaranteed.
 
 \end{document}

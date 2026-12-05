@@ -2,7 +2,7 @@
 
 AUTHOR-ONLY: do not upload this file as anonymous supplementary material.
 
-**Title:** Romanized Hindi Is Harder Than Hinglish: A Scoring-Aware Audit of Small LLMs
+**Title:** A Scoring-Aware Audit of Small LLMs on Romanized Hindi and Hinglish Math
 
 **Abstract:**
 Prior work reports lower LLM accuracy on Romanized Hindi than on Romanized Hinglish versions of the same translated GSM8K questions, and shows that translation errors and answer extraction can skew multilingual math gaps. Building on this evidence, we audit small open LLMs on newly drafted, human-reviewed math triplets in English (E), Romanized Hindi (R) and Roman-script Hinglish (C), with code-computed gold and a frozen, scoring-aware protocol. On permanently excluded fixtures, a plausible answer-format instruction made 10/36 Qwen3-4B outputs fail strict scoring and pushed 8/12 R explanations into Devanagari; after one disclosed prompt revision both were zero, and format compliance across seven models was strongly model-specific. In two separately reviewed, pre-registered cohorts, never pooled, R is the lowest-scoring form for all three backbones. On the primary 70-family cohort, Qwen3-4B scores 94.3/85.7/94.3% on E/R/C, Qwen3-8B 98.6/91.4/98.6% and Llama-3.2-3B 94.3/57.1/70.0%; a 24-family cohort shows the same direction, with Qwen near ceiling. Both Qwen models have equal observed aggregate accuracy on E and C. R errors are not concentrated in items with Hindi operation words. In a pre-registered fine-tuning follow-up on 100 held-out families (Qwen3-4B QLoRA, three seeds), training on Hinglish rather than Romanized Hindi lowered Hinglish accuracy by 4.3 points [−8.0, −0.7], and every fine-tuned variant fell far below the unchanged model.
