@@ -33,7 +33,7 @@ Many Indian users type Hindi in Latin script, either as Romanized Hindi or mixed
 
 A model that answers ``How many mangoes did the two boys pick together?'' may fail on \emph{Dono ladkon ne milkar kitne aam tode?}, although the mathematics is the same. In this paper we keep the mathematics fixed and change only the \emph{language form} of the question: English (\form{E}), Hindi written in Latin script (\form{R}, Romanized Hindi), or Hindi grammar mixed with English words (\form{C}, code-mixed Hinglish). Table~\ref{tab:example} shows one problem in all three forms.
 
-The headline ordering is not new. CodeMixTax \citep{sthanika-2026-codemix} compared 955 aligned GSM8K problems across five forms and already reports lower accuracy on Romanized Hindi than on Romanized Hinglish. \citet{peter-etal-2026-mind} show that translation errors and answer extraction can change measured multilingual math gaps. Our question is therefore narrower: \emph{does the R deficit survive when the problems are newly written, reviewed by people, and scored with a protocol that separates formatting failures from mathematical ones?}
+This ordering is not new: CodeMixTax \citep{sthanika-2026-codemix} compared 955 aligned GSM8K problems across five forms and already reports lower accuracy on Romanized Hindi than on Romanized Hinglish. \citet{peter-etal-2026-mind} show that translation errors and answer extraction can change measured multilingual math gaps. Our question is therefore narrower: \emph{does the R deficit survive when the problems are newly written, reviewed by people, and scored with a protocol that separates formatting failures from mathematical ones?}
 
 We contribute:
 (1)~a set of new E/R/C math problems in natural Roman spelling, with answers computed in code, checked blind by two LLMs and reviewed by a bilingual human;
@@ -64,10 +64,12 @@ Output & \ldots\ \texttt{FINAL: 372 \rs} $\rightarrow$ correct (actual Qwen3-4B 
 
 \paragraph{Code-mixed and Romanized input.} CodeMixBench includes a Hindi--English code-mixed GSM8K evaluation \citep{yang-chai-2025-codemixbench}, and Indi-RomCoM evaluates seven tasks, including GSM8K, at three intensities of Romanized code-mixing, reporting aggregate degradation relative to English \citep[preprint]{das-etal-2026-indiromcom}; neither compares monolingual Romanized Hindi with Hinglish on the same problems. Sarvam-M reports lower GSM8K accuracy on Romanized than on native-script Indic input \citep{sarvam-2025-sarvamm} and Romanized input also hurts health triage \citep{khullar-etal-2026-script}.
 
-\paragraph{Spelling and operation cues.} Romanized Hindi has no standard spelling \citep{bali-etal-2014-borrowing,roark-etal-2020-processing}: the same word may be typed \emph{nahi}, \emph{nahin} or \emph{nai} \citep{gautam-2026-lipi}, so one spelling per problem cannot cover how people type. Math solvers rely on shallow cue words \citep{patel-etal-2021-nlp}, and LLMs turn irrelevant phrases into operations \citep{mirzadeh-etal-2025-gsmsymbolic}, which motivates our check on Hindi operation words.
+\paragraph{Spelling and operation cues.} Romanized Hindi has no standard spelling \citep{bali-etal-2014-borrowing,roark-etal-2020-processing}: \emph{nahi}, \emph{nahin} and \emph{nai} are all common \citep{gautam-2026-lipi}. Solvers also latch onto cue words \citep{patel-etal-2021-nlp,mirzadeh-etal-2025-gsmsymbolic}, which motivates our operation-word check.
 
 \section{Data}
 \label{sec:data}
+
+We define our terms, then describe the two problem sets, how they were written and reviewed, and how we balanced operation words between R and C.
 
 \paragraph{Terms.} A \emph{problem} is one word problem with one correct answer. Each problem is written in three \emph{language forms}, giving three \emph{versions} that share the same numbers and the same answer (Table~\ref{tab:example}). \form{E} is plain English. \form{R} uses Hindi words and grammar in Latin script; numbers, units and established loanwords (\emph{km}, \emph{taxi}) are allowed. \form{C} keeps Hindi grammar but must include English words beyond those loanwords (\emph{fixed fee}, \emph{charge karti hai}); whole English clauses are allowed but not required. We chose this definition after our reviewers judged natural Hinglish to be mostly of this insertional kind. Problems cover six topics: comparison, money, fractions and percentages, ratios, rates and units, and simple algebra.
 
@@ -83,6 +85,8 @@ A tempting explanation for a C advantage is that C replaces hard Hindi operation
 
 \section{Evaluation Setup}
 \label{sec:protocol}
+
+We describe the prompt, the scorer, the admitted models and the analysis plan.
 
 \paragraph{Prompt.} Every version is sent with the same English instruction: give a short explanation in English, even if the question is not in English, and end with exactly one line \texttt{FINAL: <number or fraction>}, followed by an English unit only if the answer has one (Appendix~\ref{app:prompt}). The question text is the only user message.
 
@@ -148,7 +152,7 @@ Each model ran once on each set and answered every version. Tables~\ref{tab:acc}
 
 \paragraph{Romanized Hindi scores lowest for every model.} R is the lowest-scoring form for all three models in both sets. On the main set the gap to English is modest for Qwen (8.6 and 7.1 points; both intervals include zero) and large for Llama (37.1 points [$+$24.3, $+$50.0]). The replication set shows the same direction, although Qwen is near ceiling there.
 
-\paragraph{Hinglish is close to English for Qwen on these sets.} Both Qwen models have the same aggregate accuracy on E and C in both sets. This is not item-level identity (on the main set, 3 problems are right only in E and 3 only in C for Qwen3-4B) and not a test of equivalence. For Llama, C sits well below E on the main set (24.3 points) but not on the replication set. The tie did not recur on the separate fine-tuning test set, where the unchanged Qwen3-4B scores 85\% on E but only 66\% on C (and 63\% on R; \S\ref{sec:ft}).
+\paragraph{Hinglish is close to English for Qwen on these sets.} Both Qwen models have the same aggregate accuracy on E and C in both sets. This is neither item-level identity (Qwen3-4B gets 3 main-set problems right only in E and 3 only in C) nor equivalence. For Llama, C is 24.3 points below E on the main set but not on the replication set. The tie did not recur on the separate fine-tuning test set, where the unchanged Qwen3-4B scores 85\% on E but only 66\% on C (and 63\% on R; \S\ref{sec:ft}).
 
 \paragraph{No sign that Hindi operation words explain the R gap.} If R errors came from Hindi operation words, R accuracy should be lowest in problems that contain them. It is not: for all three models, R accuracy in problems without a tagged operation word was no higher than in the \emph{keep} group (keep/switch/none: Qwen3-4B 89/82/86\%, Qwen3-8B 94/94/89\%, Llama 67/59/51\%). The groups are small (18/17/35) and the split is descriptive, so it gives no consistent evidence that these words explain the gap.
 
@@ -157,9 +161,9 @@ Each model ran once on each set and answered every version. Tables~\ref{tab:acc}
 \section{Fine-tuning Follow-up}
 \label{sec:ft}
 
-A second pre-registered study asked whether adding Hinglish to English training data helps Hinglish more than adding R. We fine-tuned Qwen3-4B with QLoRA in three ways that differ only in the second copy of each training problem: English again (E+E), Romanized Hindi (E+R) or Hinglish (E+C). All three see the same 160 problems and learn the same English solution (three seeds each). The nine models were frozen and evaluated once on 100 held-out problems (Appendix~\ref{app:ft}).
+A second pre-registered study asked whether adding Hinglish to English training data helps Hinglish more than adding R. We fine-tuned Qwen3-4B with QLoRA in three ways that differ only in the second copy of each training problem: English again (E+E), Romanized Hindi (E+R) or Hinglish (E+C). All three see the same 160 problems and learn the same English solution (three seeds each). The nine models were frozen and evaluated once on 100 held-out problems (data format: Appendix~\ref{app:ftformat}; details: Appendix~\ref{app:ft}).
 
-E+C scored 4.3 points \emph{lower} than E+R on Hinglish questions ([$-$8.0, $-$0.7]; negative for every seed), which our pre-registered rule labels \emph{harm}. A human-checked audit of all E+R and E+C failures on Hinglish questions found that the gap comes from real errors (132 substantive errors for E+C against 113 for E+R), not formatting. However, the fine-tuned models also lost 24--26 points on English relative to the unchanged model (averaged over seeds; 21--31 for individual models), and wrote answers about a third as long. The result concerns one recipe with short reference solutions, not code-mixed training in general.
+E+C scored 4.3 points \emph{lower} than E+R on Hinglish questions ([$-$8.0, $-$0.7]; negative for every seed), which our pre-registered rule labels \emph{harm}. A human-checked audit of all E+R and E+C failures on Hinglish questions found that the gap comes from real errors (132 substantive errors for E+C against 113 for E+R), not formatting. However, the fine-tuned models also lost 24--26 points on English relative to the unchanged model (averaged over seeds; 21--31 for individual models), and wrote answers a third as long. The result concerns one recipe with short reference solutions, not code-mixed training in general.
 
 \section{Conclusion}
 
@@ -247,6 +251,15 @@ Llama-3B & $+$25.0 {\tiny[4.2, 45.8]} & $-$4.2 {\tiny[$-$16.7, 8.3]} & $-$29.2 {
 \end{tabular}
 \end{center}
 Discordant problems (first/second form): Qwen3-4B 2/0, 0/0, 0/2; Qwen3-8B 1/0, 0/0, 0/1; Llama 7/1, 1/2, 0/7. Zero-width intervals at ceiling are not evidence that two forms are equivalent.
+
+\section{Fine-tuning data format}\label{app:ftformat}
+Each training problem is used twice per arm, and both copies have the same English target. For the E+C arm, problem TRA068 gives:
+\begin{quote}\small
+\textbf{Input 1 (E):} A student thought of a number, multiplied it by 4 and then added 9, getting 61. What was the number?\\
+\textbf{Input 2 (C):} A student thought of a number. Usne use 4 se guna kiya aur phir usmein 9 joda, to 61 mila. Sankhya kya thi?\\
+\textbf{Target (both):} 4x + 9 = 61. 4x = 52, so x = 13. \texttt{FINAL: 13}
+\end{quote}
+The E+R arm replaces Input 2 with the R version (\emph{Ek chhaatra ne ek sankhya sochi, use 4 se guna kiya aur phir usmein 9 joda, to 61 mila. Sankhya kya thi?}), and the E+E arm repeats Input 1. Only the target tokens are trained on.
 
 \section{Strict-invalid outputs and the numeric check}\label{app:invalid}
 Strict-invalid outputs on the main set (E/R/C; truncated in parentheses): Qwen3-4B 3/2/1, Qwen3-8B 1/1/0, Llama 1/6\,(5)/4\,(2). The replication set had none, and no refusals occurred. The numeric check agrees with strict scoring on every Llama main-set version and on all replication-set versions, which does not rule out failures both reject (Llama: 11 strict-invalid main-set outputs, 7 truncated). For Qwen, the pre-registered numeric check rejects a \emph{trailing} rupee symbol (\texttt{FINAL: 1575 \rs}) that strict scoring accepts, which explains every strict-correct/numeric-fail case (30 for Qwen3-4B, 36 for 8B); a post-hoc allowance for the trailing symbol recovers those cases. In the replication set, one Qwen3-4B R error (\emph{Riya se 5 kam}, ``5 fewer than Riya'', read as addition) is an isolated operation-word misreading. During the practice run, Qwen3-4B's two errors were both R items involving \emph{bhinn} or \emph{bhaag} (``fraction''/``divide''); with $n=2$ this was only a hint, and it motivated the operation-word design.
